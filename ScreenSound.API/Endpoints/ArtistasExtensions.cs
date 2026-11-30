@@ -3,6 +3,8 @@ using ScreenSound.API.Requests;
 using ScreenSound.API.Response;
 using ScreenSound.Banco;
 using ScreenSound.Modelos;
+using ScreenSound.Shared.Dados.Modelos;
+using System.Security.Claims;
 
 namespace ScreenSound.API.Endpoints;
 
@@ -75,6 +77,40 @@ public static class ArtistasExtensions
             artistaAAtualizar.Nome = artistaRequestEdit.nome;
             artistaAAtualizar.Bio = artistaRequestEdit.bio;        
             dal.Atualizar(artistaAAtualizar);
+            return Results.Ok();
+        });
+
+        groupBuilder.MapPost("avaliacao", (
+            HttpContext context,
+            [FromBody] AvaliacaoArtistaRequest request,
+            [FromServices] DAL<Artista> dalArtista,
+            [FromServices] DAL<PessoaComAcesso> dalPessoa
+            ) =>
+        {
+            var artista = dalArtista.RecuperarPor(a => a.Id == request.ArtistaId);
+            if (artista is null) return Results.NotFound();
+
+            var email = context.User.Claims
+            .FirstOrDefault(c => c.Type == ClaimTypes.Email)?.Value 
+            ?? throw new InvalidOperationException("Pessoa não esta conectada");
+
+            var pessoa = dalPessoa.RecuperarPor(p => p.Email.Equals(email))
+            ?? throw new InvalidOperationException("Pessoa não esta conectada");
+
+            var avaliacao = artista.Avaliacoes
+            .FirstOrDefault(a => a.ArtistaId == artista.Id && a.PessoaId == 
+            pessoa.Id);
+
+            if (avaliacao is null)
+            {
+                artista.AdicionarNota(pessoa.Id, request.Nota);
+            } else
+            {
+                avaliacao.Nota = request.Nota;
+            }
+
+            dalArtista.Atualizar(artista);
+
             return Results.Ok();
         });
         #endregion
